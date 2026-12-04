@@ -28,6 +28,13 @@ def test_rerank_ranks_handles_misses():
     assert ranks.tolist() == [1, 99]
 
 
+def test_rerank_ranks_breaks_ties_pessimistically():
+    cands = np.array([[5, 6, 7]])
+    pred = np.array([0.5, 0.5, 0.5])  # all tied: the target must land last, not first
+    ranks, _ = rerank_ranks(pred, cands, np.array([5]), miss_rank=99)
+    assert ranks.tolist() == [2]
+
+
 def test_run_pipeline_end_to_end(split, tiny_cfg, tmp_path):
     res = run_pipeline(split, tmp_path, sasrec_cfg=tiny_cfg, seeds=(0, 1),
                        cache_dir=tmp_path / "cache", n_boot=50, n_cand=20,

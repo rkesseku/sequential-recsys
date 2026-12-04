@@ -100,10 +100,11 @@ def rows_of(users: np.ndarray, n_cand: int) -> np.ndarray:
 def label_ranks(pred: np.ndarray, y: np.ndarray, n_cand: int, miss_rank: int) -> np.ndarray:
     """0-based rank of the (single) positive after sorting each group by ``pred``."""
     p = pred.reshape(-1, n_cand)
-    lab = y.reshape(-1, n_cand)
-    order = np.argsort(-p, axis=1, kind="stable")
-    pos = np.take_along_axis(lab, order, axis=1) > 0
-    return np.where(pos.any(axis=1), pos.argmax(axis=1), miss_rank)
+    pos = y.reshape(-1, n_cand) > 0
+    has = pos.any(axis=1)
+    # Pessimistic ties, as in metrics.py: count every candidate scored at least as high.
+    t = np.where(has, p[np.arange(len(p)), pos.argmax(axis=1)], np.inf)
+    return np.where(has, (p >= t[:, None]).sum(axis=1) - 1, miss_rank)
 
 
 def tune_score(params: dict, xv: np.ndarray, yv: np.ndarray, n_cand: int, fit: np.ndarray,

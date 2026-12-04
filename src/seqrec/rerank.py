@@ -147,6 +147,10 @@ def rerank_ranks(pred: np.ndarray, cands: np.ndarray, targets: np.ndarray,
     p = pred.reshape(cands.shape)
     order = np.argsort(-p, axis=1, kind="stable")
     reordered = np.take_along_axis(cands, order, axis=1)
-    pos = reordered == targets[:, None]
-    ranks = np.where(pos.any(axis=1), pos.argmax(axis=1), miss_rank)
+    # Ties are broken pessimistically, as in metrics.py: the target's rank counts every
+    # candidate whose score is at least as high as its own.
+    hit = cands == targets[:, None]
+    has = hit.any(axis=1)
+    t = np.where(has, p[np.arange(len(p)), hit.argmax(axis=1)], np.inf)
+    ranks = np.where(has, (p >= t[:, None]).sum(axis=1) - 1, miss_rank)
     return ranks, reordered

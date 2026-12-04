@@ -8,7 +8,7 @@ import pytest
 
 from seqrec.cli import main
 from seqrec.data import synthetic_log
-from seqrec.tuning import DEFAULTS, SPACE, run_tuning
+from seqrec.tuning import DEFAULTS, SPACE, label_ranks, run_tuning
 
 pytest.importorskip("optuna")
 
@@ -72,3 +72,9 @@ def test_cli_tune_end_to_end(tmp_path, capsys):
     assert "test tuned-default" in capsys.readouterr().out
     saved = json.loads((tmp_path / "out" / "tuning.json").read_text())
     assert saved["search"]["n_trials"] == 3
+
+
+def test_label_ranks_breaks_ties_pessimistically():
+    pred = np.array([0.2, 0.2, 0.9, 0.1, 0.1, 0.1])
+    y = np.array([1, 0, 0, 0, 0, 0])
+    assert label_ranks(pred, y, n_cand=3, miss_rank=99).tolist() == [2, 99]
