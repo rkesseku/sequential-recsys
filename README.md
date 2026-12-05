@@ -2,6 +2,18 @@
 
 [![CI](https://github.com/rkesseku/sequential-recsys/actions/workflows/ci.yml/badge.svg)](https://github.com/rkesseku/sequential-recsys/actions/workflows/ci.yml)
 
+**The problem.** A home page has room for about ten recommendations, and each miss is a lost click. Many recommender results look better than they are because they rank the right item against 100 random alternatives instead of the whole catalog, ignore the order in which people watch or buy, or tune on the test set. A team that buys a model on those numbers gets far less in production.
+
+**Headline.** Ranking every film a user has not seen, the re-ranked pipeline put the film each MovieLens-1M user watched next in their top 10 for **30 of every 100 users** (HR@10 0.305), against **11 for EASE**, the strongest model that ignores viewing order, and 4 for a most-popular list. The sequential model also spread recommendations over 65% of the catalog, against 38% for EASE.
+
+**Known bar.** On the same full-catalog, leave-last-out protocol, Klenitskiy and Vasilev (2023, RecSys '23, arXiv:2309.07602, Table 2) report NDCG@10 of 0.134 for the original SASRec, 0.154 for BERT4Rec and 0.182 for SASRec trained with full cross-entropy, the setup used here. This SASRec reaches 0.167 and the re-ranked pipeline 0.175: competitive, but below the best published figure. The original SASRec paper's HR@10 of 0.82 on ML-1M ranks each target against only 100 sampled films (Kang & McAuley, 2018), so it is not comparable.
+
+**Read more.** A two-page summary is in [`docs/brief/brief.pdf`](docs/brief/brief.pdf). Methods, all tables and the tuning study are in the [technical report](docs/brief/technical_report.pdf).
+
+## Technical details
+
+### Overview
+
 **Sequential recommendation on MovieLens-1M, from candidate retrieval to learned re-ranking, evaluated the strict way.**
 Four retrievers (popularity, item-kNN, EASE and a SASRec-style transformer) are compared on one
 chronological split. Every user's held-out next film is ranked against the *whole* catalogue rather
@@ -9,7 +21,7 @@ than a sample of 100 negatives, and a LightGBM LambdaRank model re-ranks the mer
 candidates. Every number below comes from `seqrec run-all` and is stored in
 [`docs/results/metrics.json`](docs/results/metrics.json).
 
-## Why this exists
+### Common shortcuts this repo avoids
 
 Recommender papers and portfolios often report inflated accuracy because of three shortcuts:
 ranking the true item against 100 sampled negatives, ignoring interaction order, or tuning on the
@@ -21,14 +33,14 @@ test set. This repo avoids all three. The questions it answers:
    production, add anything measurable on top of the best retriever?
 3. What happens to **catalogue coverage and popularity bias** as accuracy improves?
 
-## Data
+### Data
 
 [MovieLens-1M](https://grouplens.org/datasets/movielens/1m/) (Harper & Konstan, 2015):
 1,000,209 ratings from 6,040 users on 3,706 films. Every rating is treated as an implicit
 interaction. **The GroupLens licence does not allow redistribution, so the data is not in this
 repo.** Download `ml-1m.zip` from GroupLens yourself and unzip it to `data/raw/ml-1m/`.
 
-## Protocol
+### Protocol
 
 - **Split.** Per user, interactions are sorted by timestamp (ties keep file order). The last item is
   the test target and the second-to-last is the validation target. The rest is training data,
@@ -43,7 +55,7 @@ repo.** Download `ml-1m.zip` from GroupLens yourself and unzip it to `data/raw/m
 - **Uncertainty.** 95% percentile bootstrap intervals over users (1,000 resamples), a paired
   bootstrap for model differences, and three SASRec seeds.
 
-## Models
+### Models
 
 | Model | What it is |
 |---|---|
@@ -53,7 +65,7 @@ repo.** Download `ml-1m.zip` from GroupLens yourself and unzip it to `data/raw/m
 | SASRec | Causal self-attention over the last 100 items (Kang & McAuley, 2018): 2 pre-LN blocks, d=64, 1 head, dropout 0.2, shared input/output embeddings, **full softmax cross-entropy** instead of the paper's single sampled negative, Adam lr 2e-3, at most 120 epochs, early stopping (patience 3 evaluations, every 2 epochs; every seed stopped early, after 38–56 epochs) |
 | Re-ranker | LightGBM LambdaRank over the top 100 of the merged EASE + SASRec lists. 10 features: EASE, SASRec and ItemKNN score and rank, log popularity, log recent popularity, log history length, genre affinity. Trained on the **validation** targets, evaluated on test |
 
-## Results (test set, 6,040 users)
+### Results (test set, 6,040 users)
 
 | Model | NDCG@10 [95% CI] | HR@10 [95% CI] | Recall@50 | Coverage@10 | Head share@10 |
 |---|---|---|---|---|---|
@@ -107,7 +119,7 @@ minutes of wall-clock time per seed (38–56 epochs, with per-epoch time varying
 cached checkpoints, the rest of `run-all` (tuning, EASE, ItemKNN, features, re-ranker, bootstrap)
 took 108 s.
 
-## Does tuning help?
+### Does tuning help?
 
 The re-ranker above uses one fixed LightGBM recipe. `seqrec tune` asks whether a hyperparameter
 search improves it. It runs a 100-trial Optuna TPE search (Akiba et al., 2019) with sampler seed 0, with the
@@ -155,7 +167,7 @@ on the test set the tuned recipe is better for two seeds and worse for one, and 
 than on the searched parameters. The headline numbers therefore stay with the fixed recipe, and the
 conclusion that the re-ranker adds +0.0085 over SASRec is unchanged.
 
-## Limitations
+### Limitations
 
 - **One dataset, one split type.** Leave-last-out per user does not hold out a global time window,
   so other users' later interactions can inform training. This is the standard protocol for this
@@ -173,7 +185,7 @@ conclusion that the re-ranker adds +0.0085 over SASRec is unchanged.
 - **Implicit feedback only.** Ratings are binarised, and there are no user or item side features
   apart from genres.
 
-## How to run
+### How to run
 
 ```bash
 pip install -e ".[dev]"            # CPU torch is enough; dev includes optuna
@@ -190,9 +202,9 @@ training config, so `run-all` reuses them only when the settings match. On some
 Windows conda environments, numpy (MKL) and PyTorch load two OpenMP runtimes. If you see
 `OMP: Error #15`, set `KMP_DUPLICATE_LIB_OK=TRUE` for the session. CI on Linux does not need this.
 
-The project brief is at [`docs/brief/brief.pdf`](docs/brief/brief.pdf).
+The two-page brief is at [`docs/brief/brief.pdf`](docs/brief/brief.pdf) and the full write-up at [`docs/brief/technical_report.pdf`](docs/brief/technical_report.pdf).
 
-## Layout
+### Layout
 
 ```
 src/seqrec/
@@ -207,12 +219,13 @@ src/seqrec/
 tests/          23 tests on tiny synthetic interaction logs
 ```
 
-## References
+### References
 
 - T. Akiba, S. Sano, T. Yanase, T. Ohta and M. Koyama. Optuna: A Next-generation Hyperparameter
   Optimization Framework. *KDD*, 2019.
 - F. M. Harper and J. A. Konstan. The MovieLens Datasets: History and Context. *ACM TiiS*, 2015.
 - W.-C. Kang and J. McAuley. Self-Attentive Sequential Recommendation. *ICDM*, 2018.
+- A. Klenitskiy and A. Vasilev. Turning Dross Into Gold Loss: Is BERT4Rec Really Better than SASRec? *RecSys*, 2023. arXiv:2309.07602.
 - H. Steck. Embarrassingly Shallow Autoencoders for Sparse Data. *WWW*, 2019.
 
 ## License
